@@ -1,0 +1,29 @@
+# cd /lib64
+# find .|grep ai_rag
+./module/ai/libai_rag.z.so
+./libai_rag.z.so
+库文件已经存在目录中。但是还是显示加载库失败。
+
+
+08-14 17:30:12.403   3621-3653     C01406/OHOS::RS                 com.space...ohos_rag  I     RSUIDirector::ProcessMessages messageId:3, cmdCount:1, instanceId:100000
+08-14 17:30:12.403   3621-3621     C01406/OHOS::RS                 com.space...ohos_rag  I     RSUIDirector::PostTask messageId:3, cmdCount:1, instanceId:100000
+08-14 17:30:12.531   3621-3683     C01719/ffrt                     com.space...ohos_rag  W     423:~WorkerThread:65 WorkerThread enter destruction
+08-14 17:30:12.531   3621-3632     C01719/ffrt                     com.space...ohos_rag  W     426:~WorkerThread:65 WorkerThread enter destruction
+08-14 17:30:12.531   3621-3632     C057c6/BinderInvoker            com.space...ohos_rag  I     ~BinderInvoker 97: destroyed invoker 4248618240
+08-14 17:30:12.616   3621-3646     C02805/InputKeyFlow             com.space...ohos_rag  I     [][OnPointerEvent:188] ac: up: 1927827
+08-14 17:30:12.616   3621-3646     C02805/InputKeyFlow             com.space...ohos_rag  I     [P:U:1927827][OnPointerEvent:490] id:1927827 recv
+08-14 17:30:12.616   3621-3646     C04213/InputKeyFlow             com.space...ohos_rag  I     [input_transfer_station.cpp] OnInputEvent<82>: eid:3,InputId:1927827,wid:27,action:4
+08-14 17:30:12.617   3621-3621     C03951/InputKeyFlow             com.space...ohos_rag  I     [pipeline_context.cpp(2097)-(100000:100000:scope)] InputTracking id:1927827, fingerId:0, x=580.000, y=1088.000 type=1, inject=0
+08-14 17:30:12.618   3621-3621     C03951/InputKeyFlow             com.space...ohos_rag  I     [click_recognizer.cpp(271)-(100000:100000:scope)] Id:1927827, click 0 up, state: 0
+08-14 17:30:12.618   3621-3621     C0391e/AceGesture               com.space...ohos_rag  I     [click_recognizer.cpp(306)-(100000:100000:scope)] Click try accept
+08-14 17:30:12.618   3621-3621     C03951/InputKeyFlow             com.space...ohos_rag  I     [click_recognizer.cpp(163)-(100000:100000:scope)] Click accepted, tag: Button
+08-14 17:30:12.620   3621-3621     A03d00/JSAPP                    com.space...ohos_rag  I     [AI_RAG_APP] 开始初始化RAG系统...
+08-14 17:30:12.620   3621-3621     A03d00/JSAPP                    com.space...ohos_rag  I     [AI_RAG_APP] RAG配置已准备
+08-14 17:30:12.620   3621-3621     C03f00/ArkCompiler              com.space...ohos_rag  W     [default] [GetNativeOrCjsExports:54] Load native module failed, so is @normalized:Y&&&libai_rag.so&
+08-14 17:30:12.621   3621-3621     A03d00/JSAPP                    com.space...ohos_rag  E     [AI_RAG_APP] RAG初始化异常: Cannot read property initialize of undefined
+08-14 17:30:12.621   3621-3621     A03d00/JSAPP                    com.space...ohos_rag  E     RAG初始化错误: Error: RAG系统初始化失败
+08-14 17:30:12.623   3621-3621     C03919/AceInputTracking         com.space...ohos_rag  I     [event_manager.cpp(2042)-(100000:100000:scope)] Consumed new event id=1927827 in ace_container, lastEventInfo: id:1927826
+08-14 17:30:12.688   3621-3653     C01406/OHOS::RS                 com.space...ohos_rag  I     RSUIDirector::ProcessMessages messageId:4, cmdCount:1, instanceId:100000
+08-14 17:30:12.689   3621-3621     C01406/OHOS::RS                 com.space...ohos_rag  I     RSUIDirector::PostTask messageId:4, cmdCount:1, instanceId:100000
+08-14 17:30:17.624   3621-3967     C01719/ffrt                     com.space...ohos_rag  W     437:~WorkerThread:65 WorkerThread enter destruction
+08-14 17:30:17.624   3621-3967     C057c6/BinderInvoker            com.space...ohos_rag  I     ~BinderInvoker 97: destroyed invoker 4167780816

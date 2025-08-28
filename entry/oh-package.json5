@@ -1,0 +1,19 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "AI RAG绘本助手应用",
+  "main": "",
+  "author": "AI RAG Team",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@ohos/hypium": "1.0.18"
+  },
+  "devDependencies": {},
+  "keywords": [
+    "AI",
+    "RAG", 
+    "绘本",
+    "儿童教育",
+    "OpenHarmony"
+  ]
+}

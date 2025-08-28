@@ -1,0 +1,687 @@
+/**
+ * RAG服务封装类 - 纯NAPI模式
+ * 直接调用ai_rag NAPI模块实现所有功能
+ */
+
+import { Constants, RAGConfigType } from './Constants'
+import { Logger } from '../utils/Logger'
+import { AIRagNAPI } from '../types/napi'
+
+// ArkTS兼容的NAPI模块加载函数
+declare function requireNapi(moduleName: string): object;
+
+// 使用兼容方式加载NAPI模块
+const aiRag = requireNapi('ai_rag')
+
+// 数据类型定义
+export interface ChildInput {
+  childId: string;
+  text: string;
+  audioData?: Uint8Array;
+  timestamp: string;
+}
+
+export interface ParentInput {
+  parentId: string;
+  childId: string;
+  requirement: string;
+  educationalGoal: string;
+}
+
+export interface RAGResponse {
+  success: boolean;
+  errorMessage: string;
+  recommendedBooks: string[];
+  generatedContent: string;
+  suggestedAction: string;
+  metadata: Record<string, string>;
+}
+
+export interface ChildProfile {
+  childId: string;
+  name: string;
+  age: number;
+  readingLevel: string;
+  interests: string[];
+  learningProgress: Record<string, number>;
+}
+
+export interface ComponentsStatus {
+  vectorDatabase: boolean;
+  ollamaClient: boolean;
+  voiceAnalyzer: boolean;
+  contentSafety: boolean;
+  childMemoryManager: boolean;
+}
+
+export interface SystemStatistics {
+  totalQueries: number;
+  totalBooks: number;
+  activeChildren: number;
+}
+
+export interface SystemStatus {
+  initialized: boolean;
+  version: string;
+  componentsStatus: ComponentsStatus;
+  statistics: SystemStatistics;
+}
+
+export interface RAGConfig {
+  ollamaEndpoint?: string;
+  embeddingModel?: string;
+  generationModel?: string;
+  bookCollectionPath?: string;
+  vectorDim?: number;
+  maxBooks?: number;
+  enableVoiceAnalysis?: boolean;
+  enableContentSafety?: boolean;
+  safetyThreshold?: number;
+  memoryRetentionDays?: number;
+}
+
+export interface ChildMemoryUpdate {
+  childId: string;
+  type: string;
+  content: string;
+  timestamp: string;
+  importance: number;
+  tags: string[];
+  extra: Record<string, string | number | boolean>; // 修复为具体类型
+}
+
+export interface AgeRange {
+  min: number;
+  max: number;
+}
+
+export interface BookRecommendationRequest {
+  childId: string;
+  query: string;
+  maxResults: number;
+  ageRange?: AgeRange;
+  difficulty?: string;
+  themes?: string[];
+}
+
+export interface BookRecommendationResponse {
+  books: BookInfo[];
+  totalCount: number;
+  recommendationReason: string;
+}
+
+export interface BookInfo {
+  id: string;
+  title: string;
+  author: string;
+  description: string;
+  ageRange: string;
+  difficulty: string;
+  themes: string[];
+  coverUrl?: string;
+  rating: number;
+  similarity: number;
+}
+
+export interface ContentSafetyRequest {
+  content: string;
+  childId?: string;
+  context?: string;
+}
+
+export interface ContentSafetyResponse {
+  isSafe: boolean;
+  safetyScore: number;
+  riskFactors: string[];
+  suggestions: string[];
+}
+
+export interface VoiceAnalysisRequest {
+  audioData: Uint8Array;
+  childId: string;
+  language?: string;
+}
+
+export interface SpeechQuality {
+  clarity: number;
+  pace: number;
+  volume: number;
+}
+
+export interface VoiceAnalysisResponse {
+  transcript: string;
+  emotion: string;
+  confidence: number;
+  speechQuality: SpeechQuality;
+}
+
+export interface LearningAnalytics {
+  childId: string;
+  period: string;
+  readingTime: number;
+  booksCompleted: number;
+  favoriteThemes: string[];
+  skillProgress: Record<string, number>;
+  recommendations: string[];
+}
+
+export class RagService {
+  private static instance: RagService;
+  private initialized: boolean = false;
+  private napiAvailable: boolean = false;
+
+  private constructor() {
+    try {
+      this.validateNAPIModule();
+      this.napiAvailable = true;
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('NAPI模块初始化失败，应用将无法正常工作', err);
+      this.napiAvailable = false;
+    }
+  }
+
+  public static getInstance(): RagService {
+    if (!RagService.instance) {
+      RagService.instance = new RagService();
+    }
+    return RagService.instance;
+  }
+
+  /**
+   * 验证NAPI模块完整性
+   */
+  private validateNAPIModule(): void {
+    try {
+      if (!aiRag) {
+        const err = new Error('ai_rag模块不可用');
+        Logger.error('NAPI模块加载失败', err);
+        throw err;
+      }
+
+      if (typeof aiRag !== 'object') {
+        const err = new Error('模块不是有效的对象');
+        Logger.error('NAPI模块类型错误', err);
+        throw err;
+      }
+
+      const coreRequiredMethods: string[] = [
+        'initialize',
+        'processChildQuery',
+        'getSystemStatus'
+      ];
+
+      const missingCoreMethods: string[] = [];
+      for (const method of coreRequiredMethods) {
+        if (typeof aiRag[method] !== 'function') {
+          missingCoreMethods.push(method);
+        }
+      }
+
+      if (missingCoreMethods.length > 0) {
+        const errMsg = `NAPI模块核心方法不完整，缺少: ${missingCoreMethods.join(', ')}`;
+        Logger.error('NAPI核心方法缺失', new Error(errMsg));
+        throw new Error(errMsg);
+      }
+
+      const optionalMethods: string[] = [
+        'processParentQuery',
+        'updateChildMemory',
+        'getBookRecommendations',
+        'getChildProfile',
+        'checkContentSafety',
+        'analyzeVoice',
+        'getLearningAnalytics',
+        'updateChildProfile',
+        'deleteChildData',
+        'exportChildData',
+        'getSystemMetrics'
+      ];
+
+      const missingOptionalMethods: string[] = [];
+      for (const method of optionalMethods) {
+        if (typeof aiRag[method] !== 'function') {
+          missingOptionalMethods.push(method);
+        }
+      }
+
+      if (missingOptionalMethods.length > 0) {
+        Logger.warn('NAPI可选方法缺失:', missingOptionalMethods.join(', '));
+      }
+
+      const availableMethodsCount = coreRequiredMethods.length + (optionalMethods.length - missingOptionalMethods.length);
+      Logger.info('NAPI模块验证成功，可用方法数量:', availableMethodsCount.toString());
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('NAPI模块验证失败', err);
+      throw err;
+    }
+  }
+
+  /**
+   * 构建最终配置
+   */
+  private buildFinalConfig(baseConfig: RAGConfigType, config?: RAGConfig): RAGConfig {
+    const finalConfig: RAGConfig = {
+      ollamaEndpoint: baseConfig.ollamaEndpoint,
+      embeddingModel: baseConfig.embeddingModel,
+      generationModel: baseConfig.generationModel,
+      bookCollectionPath: baseConfig.bookCollectionPath,
+      vectorDim: baseConfig.vectorDim,
+      maxBooks: baseConfig.maxBooks,
+      enableVoiceAnalysis: baseConfig.enableVoiceAnalysis,
+      enableContentSafety: baseConfig.enableContentSafety,
+      safetyThreshold: 0.8,
+      memoryRetentionDays: 30
+    };
+
+    if (config) {
+      if (config.ollamaEndpoint !== undefined) finalConfig.ollamaEndpoint = config.ollamaEndpoint;
+      if (config.embeddingModel !== undefined) finalConfig.embeddingModel = config.embeddingModel;
+      if (config.generationModel !== undefined) finalConfig.generationModel = config.generationModel;
+      if (config.bookCollectionPath !== undefined) finalConfig.bookCollectionPath = config.bookCollectionPath;
+      if (config.vectorDim !== undefined) finalConfig.vectorDim = config.vectorDim;
+      if (config.maxBooks !== undefined) finalConfig.maxBooks = config.maxBooks;
+      if (config.enableVoiceAnalysis !== undefined) finalConfig.enableVoiceAnalysis = config.enableVoiceAnalysis;
+      if (config.enableContentSafety !== undefined) finalConfig.enableContentSafety = config.enableContentSafety;
+      if (config.safetyThreshold !== undefined) finalConfig.safetyThreshold = config.safetyThreshold;
+      if (config.memoryRetentionDays !== undefined) finalConfig.memoryRetentionDays = config.memoryRetentionDays;
+    }
+
+    return finalConfig;
+  }
+
+  /**
+   * 初始化RAG系统
+   */
+  public async initialize(config?: RAGConfig): Promise<boolean> {
+    try {
+      Logger.info('开始初始化RAG系统...');
+
+      // 使用运行时配置获取正确的 filesDir
+      const baseConfig = Constants.getRuntimeRAGConfig();
+      Logger.info('获取到运行时配置，filesDir:', baseConfig.filesDir || '未设置');
+      
+      const finalConfig: RAGConfig = this.buildFinalConfig(baseConfig, config);
+
+      Logger.info('调用NAPI初始化，配置:', JSON.stringify(finalConfig));
+      const result: boolean = await (aiRag as AIRagNAPI).initialize(finalConfig);
+
+      if (!result) {
+        throw new Error('NAPI初始化返回失败状态');
+      }
+
+      this.initialized = true;
+      Logger.info('RAG系统初始化成功');
+
+      const status: SystemStatus = await this.getSystemStatus();
+      if (!status.initialized) {
+        throw new Error('系统状态验证失败');
+      }
+
+      Logger.info('系统状态验证通过，版本:', status.version);
+      return true;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('RAG初始化失败:', err);
+      this.initialized = false;
+      throw new Error(err.message || 'RAG初始化失败');
+    }
+  }
+
+  /**
+   * 处理儿童查询
+   */
+  public async processChildQuery(input: ChildInput): Promise<RAGResponse> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('处理儿童查询:', input.text);
+
+      if (input.text.trim()) {
+        const safetyRequest: ContentSafetyRequest = {
+          content: input.text,
+          childId: input.childId,
+          context: 'child_query'
+        };
+
+        const safetyCheck: ContentSafetyResponse = await this.checkContentSafety(safetyRequest);
+
+        if (!safetyCheck.isSafe) {
+          Logger.warn('内容安全检查未通过:', safetyCheck.riskFactors.join(', '));
+          const unsafeResponse: RAGResponse = {
+            success: false,
+            errorMessage: '输入内容不适合儿童，请重新输入',
+            recommendedBooks: [],
+            generatedContent: '请输入适合的内容，我会为你推荐有趣的绘本！',
+            suggestedAction: '修改输入内容',
+            metadata: {
+              'safety_check': 'failed',
+              'risk_factors': safetyCheck.riskFactors.join(',')
+            }
+          };
+          return unsafeResponse;
+        }
+      }
+
+      const response: RAGResponse = await (aiRag as AIRagNAPI).processChildQuery(input);
+
+      if (!response.success) {
+        throw new Error(response.errorMessage || '查询处理失败');
+      }
+
+      await this.updateChildMemory(input.childId, 'query', input.text);
+
+      Logger.info('儿童查询处理成功');
+      return response;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('处理儿童查询失败:', err);
+      throw new Error(`查询处理失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 处理家长查询
+   */
+  public async processParentQuery(input: ParentInput): Promise<RAGResponse> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('处理家长查询，儿童ID:', input.childId);
+
+      const response: RAGResponse = await (aiRag as AIRagNAPI).processParentQuery(input);
+
+      if (!response.success) {
+        throw new Error(response.errorMessage || '家长查询处理失败');
+      }
+
+      await this.updateChildMemory(input.childId, 'parent_query',
+        `需求: ${input.requirement}, 目标: ${input.educationalGoal}`);
+
+      Logger.info('家长查询处理成功');
+      return response;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('处理家长查询失败:', err);
+      throw new Error(`家长查询处理失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 更新儿童记忆档案
+   */
+  public async updateChildMemory(
+    childId: string,
+    type: string,
+    content: string,
+    importance: number = 1,
+    tags: string[] = []
+  ): Promise<boolean> {
+    this.ensureInitialized();
+
+    try {
+      const update: ChildMemoryUpdate = {
+        childId: childId,
+        type: type,
+        content: content,
+        timestamp: new Date().toISOString(),
+        importance: importance,
+        tags: tags,
+        extra: {} as Record<string, string | number | boolean>
+      };
+
+      Logger.info('更新儿童记忆:', `${childId}-${type}`);
+      await (aiRag as AIRagNAPI).updateChildMemory(update);
+      return true;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('更新儿童记忆失败:', err);
+      throw new Error(`记忆更新失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 获取绘本推荐
+   */
+  public async getBookRecommendations(
+    childId: string,
+    query: string,
+    maxResults: number = 10
+  ): Promise<BookRecommendationResponse> {
+    this.ensureInitialized();
+
+    try {
+      const profile: ChildProfile | null = await this.getChildProfile(childId);
+
+      const request: BookRecommendationRequest = {
+        childId: childId,
+        query: query,
+        maxResults: maxResults,
+        ageRange: profile ? {
+          min: Math.max(1, profile.age - 1),
+          max: profile.age + 2
+        } : undefined,
+        difficulty: profile?.readingLevel,
+        themes: profile?.interests
+      };
+
+      Logger.info('获取绘本推荐，查询:', query);
+      const response: BookRecommendationResponse = await (aiRag as AIRagNAPI).getBookRecommendations(request);
+
+      Logger.info(`获取到${response.books.length}本推荐绘本`);
+      return response;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('获取绘本推荐失败:', err);
+      throw new Error(`绘本推荐失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 获取儿童档案
+   */
+  public async getChildProfile(childId: string): Promise<ChildProfile> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('获取儿童档案:', childId);
+      const profile: ChildProfile = await (aiRag as AIRagNAPI).getChildProfile(childId);
+
+      if (!profile) {
+        throw new Error('儿童档案不存在');
+      }
+
+      return profile;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('获取儿童档案失败:', err);
+      throw new Error(`档案获取失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 更新儿童档案
+   */
+  public async updateChildProfile(profile: ChildProfile): Promise<boolean> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('更新儿童档案:', profile.childId);
+      await (aiRag as AIRagNAPI).updateChildProfile(profile);
+      return true;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('更新儿童档案失败:', err);
+      throw new Error(`档案更新失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 获取系统状态
+   */
+  public async getSystemStatus(): Promise<SystemStatus> {
+    try {
+      Logger.info('获取系统状态');
+      const status: SystemStatus = await (aiRag as AIRagNAPI).getSystemStatus();
+      return status;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('获取系统状态失败:', err);
+      throw new Error(`状态获取失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 检查内容安全
+   */
+  public async checkContentSafety(request: ContentSafetyRequest): Promise<ContentSafetyResponse> {
+    this.ensureInitialized();
+
+    try {
+      const response: ContentSafetyResponse = await (aiRag as AIRagNAPI).checkContentSafety(request);
+      return response;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('内容安全检查失败:', err);
+      throw new Error(`安全检查失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 语音分析
+   */
+  public async analyzeVoice(request: VoiceAnalysisRequest): Promise<VoiceAnalysisResponse> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('开始语音分析，儿童ID:', request.childId);
+      const response: VoiceAnalysisResponse = await (aiRag as AIRagNAPI).analyzeVoice(request);
+
+      await this.updateChildMemory(request.childId, 'voice_analysis',
+        `转录: ${response.transcript}, 情感: ${response.emotion}`, 1, ['voice', 'emotion']);
+
+      return response;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('语音分析失败:', err);
+      throw new Error(`语音分析失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 获取学习分析
+   */
+  public async getLearningAnalytics(childId: string, period: string = '30d'): Promise<LearningAnalytics> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('获取学习分析:', `${childId}-${period}`);
+      const analytics: LearningAnalytics = await (aiRag as AIRagNAPI).getLearningAnalytics(childId, period);
+      return analytics;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('获取学习分析失败:', err);
+      throw new Error(`学习分析失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 删除儿童数据
+   */
+  public async deleteChildData(childId: string): Promise<boolean> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('删除儿童数据:', childId);
+      await (aiRag as AIRagNAPI).deleteChildData(childId);
+      return true;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('删除儿童数据失败:', err);
+      throw new Error(`数据删除失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 导出儿童数据
+   */
+  public async exportChildData(childId: string): Promise<string> {
+    this.ensureInitialized();
+
+    try {
+      Logger.info('导出儿童数据:', childId);
+      const data: string = await (aiRag as AIRagNAPI).exportChildData(childId);
+      return data;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('导出儿童数据失败:', err);
+      throw new Error(`数据导出失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 获取系统指标
+   */
+  public async getSystemMetrics(): Promise<Record<string, number>> {
+    this.ensureInitialized();
+
+    try {
+      const metrics: Record<string, number> = await (aiRag as AIRagNAPI).getSystemMetrics();
+      return metrics;
+
+    } catch (error) {
+      const err = error as Error;
+      Logger.error('获取系统指标失败:', err);
+      throw new Error(`指标获取失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 确保系统已初始化
+   */
+  private ensureInitialized(): void {
+    if (!this.napiAvailable) {
+      throw new Error('NAPI模块不可用，请检查ai_rag模块是否正确部署');
+    }
+    if (!this.initialized) {
+      throw new Error('RAG系统未初始化，请先调用initialize()');
+    }
+  }
+
+  /**
+   * 检查NAPI模块是否可用
+   */
+  public isNAPIAvailable(): boolean {
+    return this.napiAvailable;
+  }
+
+  /**
+   * 获取初始化状态
+   */
+  public isInitialized(): boolean {
+    return this.initialized;
+  }
+
+  /**
+   * 重置系统状态
+   */
+  public reset(): void {
+    this.initialized = false;
+    Logger.info('RAG系统状态已重置');
+  }
+}
